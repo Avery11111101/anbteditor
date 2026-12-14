@@ -6,6 +6,8 @@ import com.avery.anbteditor.backend.EditorSessionData;
 import com.avery.anbteditor.client.ui.component.ComponentEditScreen;
 import com.avery.anbteditor.client.ui.component.ComponentEditorRouter;
 import com.avery.anbteditor.client.ui.component.ComponentListWidget;
+import com.avery.anbteditor.client.ui.component.EnchantmentEditScreen;
+import com.avery.anbteditor.client.ui.component.ItemBasicPropertiesScreen;
 import com.avery.anbteditor.client.ui.tree.NbtTreeListWidget;
 import com.avery.anbteditor.client.ui.tree.NbtTreeNode;
 import com.avery.anbteditor.client.ui.tree.NbtValueEditScreen;
@@ -18,11 +20,14 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -41,6 +46,7 @@ public final class NbtEditorScreen extends Screen {
 
     private final EditorBackend backend;
     private final EditorSessionData session;
+    private final CompoundTag initialRootNbt;
     private final NbtTreeNode rootNode;
 
     private ItemStack workingStack;
@@ -55,6 +61,7 @@ public final class NbtEditorScreen extends Screen {
         super(Component.literal("ANbtEditor - " + session.target().displayTitle()));
         this.backend = backend;
         this.session = session;
+        this.initialRootNbt = session.rootNbt().copy();
         this.rootNode = NbtTreeNode.createRoot(session.rootNbt().copy());
         this.workingStack = session.itemStack().map(ItemStack::copy).orElse(ItemStack.EMPTY);
         this.componentView = !this.workingStack.isEmpty();
@@ -84,17 +91,20 @@ public final class NbtEditorScreen extends Screen {
         topBtnX += 72;
 
         if (componentView && !workingStack.isEmpty()) {
-            addRenderableWidget(Button.builder(Component.literal("附魔"), btn -> openQuickVisualComponent(ENCHANTMENTS_ID))
-                    .bounds(topBtnX, 22, 40, 20).build());
-            topBtnX += 44;
+            addRenderableWidget(Button.builder(Component.literal("基礎/外觀"), btn -> openBasicProperties())
+                    .bounds(topBtnX, 22, 66, 20).build());
+            topBtnX += 70;
+            addRenderableWidget(Button.builder(Component.literal("附魔"), btn -> openQuickEnchantments())
+                    .bounds(topBtnX, 22, 36, 20).build());
+            topBtnX += 40;
             addRenderableWidget(Button.builder(Component.literal("屬性"), btn -> openQuickVisualComponent(ATTRIBUTES_ID))
-                    .bounds(topBtnX, 22, 40, 20).build());
-            topBtnX += 44;
+                    .bounds(topBtnX, 22, 36, 20).build());
+            topBtnX += 40;
             addRenderableWidget(Button.builder(Component.literal("名稱"), btn -> openQuickVisualComponent(CUSTOM_NAME_ID))
-                    .bounds(topBtnX, 22, 40, 20).build());
-            topBtnX += 44;
+                    .bounds(topBtnX, 22, 36, 20).build());
+            topBtnX += 40;
             addRenderableWidget(Button.builder(Component.literal("說明"), btn -> openQuickVisualComponent(LORE_ID))
-                    .bounds(topBtnX, 22, 40, 20).build());
+                    .bounds(topBtnX, 22, 36, 20).build());
         }
 
         if (componentView && !workingStack.isEmpty()) {
@@ -125,9 +135,30 @@ public final class NbtEditorScreen extends Screen {
             addRenderableWidget(treeWidget);
         }
 
-        addRenderableWidget(Button.builder(Component.literal("儲存並套用"), btn -> saveToBackend())
+        int bx = 12;
+        addRenderableWidget(Button.builder(Component.literal("複製NBT"), btn -> copyFullNbt())
+                .bounds(bx, this.height - 26, 56, 20).build());
+        bx += 60;
+        if (!workingStack.isEmpty()) {
+            addRenderableWidget(Button.builder(Component.literal("/give"), btn -> copyGiveCommand())
+                    .bounds(bx, this.height - 26, 44, 20).build());
+            bx += 48;
+        }
+        addRenderableWidget(Button.builder(Component.literal("匯出"), btn -> exportNbtFile())
+                .bounds(bx, this.height - 26, 38, 20).build());
+        bx += 42;
+        addRenderableWidget(Button.builder(Component.literal("匯入"), btn -> importNbtFile())
+                .bounds(bx, this.height - 26, 38, 20).build());
+        bx += 42;
+        addRenderableWidget(Button.builder(Component.literal("SNBT"), btn -> openRawSnbtEditor())
+                .bounds(bx, this.height - 26, 42, 20).build());
+        bx += 46;
+        addRenderableWidget(Button.builder(Component.literal("重置"), btn -> resetToInitial())
+                .bounds(bx, this.height - 26, 38, 20).build());
+
+        addRenderableWidget(Button.builder(Component.literal(isDirty() ? "儲存並套用*" : "儲存並套用"), btn -> saveToBackend())
                 .bounds(this.width - 216, this.height - 26, 100, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("關閉"), btn -> onClose())
+        addRenderableWidget(Button.builder(Component.literal(isDirty() ? "放棄變更" : "關閉"), btn -> onClose())
                 .bounds(this.width - 110, this.height - 26, 98, 20).build());
     }
 
@@ -355,6 +386,102 @@ public final class NbtEditorScreen extends Screen {
         }
         ComponentCodecBridge.encodeItemStack(workingStack, this.minecraft.level.registryAccess())
                 .ifPresent(rootNode::replaceTag);
+    }
+
+    private boolean isDirty() {
+        return !rootNode.tag().equals(initialRootNbt);
+    }
+
+    private void openBasicProperties() {
+        if (this.minecraft.level == null || workingStack.isEmpty()) return;
+        this.minecraft.setScreenAndShow(new ItemBasicPropertiesScreen(
+                this,
+                this.minecraft.level.registryAccess(),
+                workingStack,
+                updated -> {
+                    workingStack = updated;
+                    syncStackToRootTree();
+                    refreshComponentList();
+                    setStatus("已更新基礎屬性與外觀", 0xFF55FF55);
+                }
+        ));
+    }
+
+    private void openQuickEnchantments() {
+        if (this.minecraft.level == null || workingStack.isEmpty()) return;
+        HolderLookup.Provider registries = this.minecraft.level.registryAccess();
+        ItemEnchantments initial = workingStack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+        TooltipDisplay td = workingStack.getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT);
+        boolean hideEnch = td.hiddenComponents().contains(DataComponents.ENCHANTMENTS);
+        this.minecraft.setScreenAndShow(new EnchantmentEditScreen(
+                this,
+                registries,
+                ENCHANTMENTS_ID,
+                initial,
+                workingStack,
+                hideEnch,
+                hide -> {
+                    TooltipDisplay cur = workingStack.getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT);
+                    workingStack.set(DataComponents.TOOLTIP_DISPLAY, cur.withHidden(DataComponents.ENCHANTMENTS, hide));
+                },
+                this::applyComponentUpdate
+        ));
+    }
+
+    private void copyFullNbt() {
+        this.minecraft.keyboardHandler.setClipboard(SnbtUtils.toPrettySnbt(rootNode.tag()));
+        setStatus("已複製完整 NBT 至剪貼簿", 0xFF55FF55);
+    }
+
+    private void copyGiveCommand() {
+        if (this.minecraft.level == null || workingStack.isEmpty()) return;
+        String cmd = NbtFileIO.buildGiveCommand(workingStack, this.minecraft.level.registryAccess());
+        this.minecraft.keyboardHandler.setClipboard(cmd);
+        setStatus("已複製 /give 指令至剪貼簿", 0xFF55FF55);
+    }
+
+    private void exportNbtFile() {
+        if (!(rootNode.tag() instanceof CompoundTag c)) return;
+        try {
+            var path = NbtFileIO.exportSnbt(c, session.target().displayTitle());
+            setStatus("已匯出至 " + path.getFileName(), 0xFF55FF55);
+        } catch (Exception e) {
+            setStatus("匯出失敗: " + e.getMessage(), 0xFFFF5555);
+        }
+    }
+
+    private void importNbtFile() {
+        try {
+            var latest = NbtFileIO.findLatestExport();
+            if (latest.isEmpty()) {
+                setStatus("找不到可匯入的 .snbt 檔案 (anbteditor_exports/)", 0xFFFFAA00);
+                return;
+            }
+            CompoundTag imported = NbtFileIO.importSnbt(latest.get());
+            rootNode.replaceTag(imported);
+            onTreeMutated();
+            refreshComponentList();
+            setStatus("已匯入 " + latest.get().getFileName(), 0xFF55FF55);
+        } catch (Exception e) {
+            setStatus("匯入失敗: " + e.getMessage(), 0xFFFF5555);
+        }
+    }
+
+    private void openRawSnbtEditor() {
+        CompoundTag current = rootNode.tag() instanceof CompoundTag c ? c : new CompoundTag();
+        this.minecraft.setScreenAndShow(new SnbtRawEditScreen(this, current, parsed -> {
+            rootNode.replaceTag(parsed);
+            onTreeMutated();
+            refreshComponentList();
+            setStatus("已套用原始 SNBT", 0xFF55FF55);
+        }));
+    }
+
+    private void resetToInitial() {
+        rootNode.replaceTag(initialRootNbt.copy());
+        onTreeMutated();
+        refreshComponentList();
+        setStatus("已重置為開啟前的原始狀態", 0xFF55FF55);
     }
 
     private void saveToBackend() {

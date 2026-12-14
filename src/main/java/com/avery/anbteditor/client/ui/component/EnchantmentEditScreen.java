@@ -18,6 +18,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryOps;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
@@ -28,16 +29,31 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
  * 附魔視覺化編輯器：動態讀取註冊表中的所有附魔並以中文翻譯顯示，支援搜尋與任意等級設定。
  */
 public final class EnchantmentEditScreen extends Screen {
 
+    private enum FilterCategory {
+        ALL("全部"),
+        SUPPORTED("物品專用"),
+        GENERIC("通用附魔"),
+        OTHER("其他附魔");
+
+        final String label;
+        FilterCategory(String label) { this.label = label; }
+    }
+
     private final Screen parent;
     private final HolderLookup.Provider registries;
     private final Identifier componentId;
     private final BiConsumer<Identifier, Tag> onSaved;
+    private final ItemStack targetStack;
+    private boolean hideTooltip;
+    private final Consumer<Boolean> onHideTooltipChanged;
+    private FilterCategory filterCategory = FilterCategory.ALL;
     private final List<Holder.Reference<Enchantment>> allEnchantments = new ArrayList<>();
     private final Map<Identifier, Integer> levels = new LinkedHashMap<>();
 
@@ -54,10 +70,26 @@ public final class EnchantmentEditScreen extends Screen {
             ItemEnchantments initial,
             BiConsumer<Identifier, Tag> onSaved
     ) {
+        this(parent, registries, componentId, initial, ItemStack.EMPTY, false, null, onSaved);
+    }
+
+    public EnchantmentEditScreen(
+            Screen parent,
+            HolderLookup.Provider registries,
+            Identifier componentId,
+            ItemEnchantments initial,
+            ItemStack targetStack,
+            boolean hideTooltip,
+            Consumer<Boolean> onHideTooltipChanged,
+            BiConsumer<Identifier, Tag> onSaved
+    ) {
         super(Component.literal("附魔編輯器 (" + TranslationHelper.componentDisplayName(componentId) + ")"));
         this.parent = parent;
         this.registries = registries;
         this.componentId = componentId;
+        this.targetStack = targetStack == null ? ItemStack.EMPTY : targetStack;
+        this.hideTooltip = hideTooltip;
+        this.onHideTooltipChanged = onHideTooltipChanged;
         this.onSaved = onSaved;
 
         registries.lookup(Registries.ENCHANTMENT).ifPresent(lookup ->
@@ -79,10 +111,26 @@ public final class EnchantmentEditScreen extends Screen {
         int listBottom = this.height - 62;
         int listHeight = Math.max(60, listBottom - (topY + 26));
 
-        searchBox = new EditBox(this.font, 16, topY, Math.min(240, this.width - 140), 20, Component.literal("搜尋附魔"));
+        searchBox = new EditBox(this.font, 16, topY, Math.min(170, this.width - 360), 20, Component.literal("搜尋附魔"));
         searchBox.setHint(Component.literal("搜尋附魔中文名稱或 ID..."));
         searchBox.setResponder(q -> refreshList());
         addRenderableWidget(searchBox);
+
+        int bx = 16 + searchBox.getWidth() + 4;
+        addRenderableWidget(Button.builder(Component.literal("分類: " + filterCategory.label), btn -> {
+            FilterCategory[] vals = FilterCategory.values();
+            filterCategory = vals[(filterCategory.ordinal() + 1) % vals.length];
+            btn.setMessage(Component.literal("分類: " + filterCategory.label));
+            refreshList();
+        }).bounds(bx, topY, 92, 20).build());
+        bx += 96;
+
+        if (onHideTooltipChanged != null) {
+            addRenderableWidget(Button.builder(Component.literal("隱藏文字: " + (hideTooltip ? "§a開" : "§7關")), btn -> {
+                hideTooltip = !hideTooltip;
+                btn.setMessage(Component.literal("隱藏文字: " + (hideTooltip ? "§a開" : "§7關")));
+            }).bounds(bx, topY, 84, 20).build());
+        }
 
         addRenderableWidget(Button.builder(Component.literal("清除全部"), btn -> {
             levels.clear();
@@ -138,6 +186,7 @@ public final class EnchantmentEditScreen extends Screen {
         });
 
         for (Holder.Reference<Enchantment> holder : sorted) {
+            if (!matchesCategory(holder)) continue;
             String zhName = TranslationHelper.enchantmentName(holder);
             String idStr = holder.key().identifier().toString();
             if (q.isEmpty()
@@ -146,6 +195,20 @@ public final class EnchantmentEditScreen extends Screen {
                 listWidget.addRow(holder);
             }
         }
+    }
+
+    private boolean matchesCategory(Holder.Reference<Enchantment> holder) {
+        if (filterCategory == FilterCategory.ALL) return true;
+        String path = holder.key().identifier().getPath();
+        boolean isGeneric = path.equals("unbreaking") || path.equals("mending")
+                || path.equals("vanishing_curse") || path.equals("binding_curse");
+        if (filterCategory == FilterCategory.GENERIC) return isGeneric;
+        if (targetStack.isEmpty()) {
+            return filterCategory == FilterCategory.OTHER && !isGeneric;
+        }
+        boolean supported = holder.value().canEnchant(targetStack);
+        if (filterCategory == FilterCategory.SUPPORTED) return supported && !isGeneric;
+        return !supported && !isGeneric;
     }
 
     private int getLevel(Holder.Reference<Enchantment> holder) {
@@ -216,6 +279,9 @@ public final class EnchantmentEditScreen extends Screen {
         if (encoded.isError()) {
             statusMessage = "序列化失敗: " + encoded.error().map(e -> e.message()).orElse("未知錯誤");
             return;
+        }
+        if (onHideTooltipChanged != null) {
+            onHideTooltipChanged.accept(hideTooltip);
         }
         onSaved.accept(componentId, encoded.getOrThrow());
         onClose();
