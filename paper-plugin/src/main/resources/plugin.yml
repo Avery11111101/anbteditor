@@ -1,0 +1,29 @@
+name: ANbtEditor
+version: '${version}'
+main: com.avery.anbteditor.paper.AnbtEditorPlugin
+api-version: '1.21'
+description: ANbtEditor Paper 橋接外掛，提供與 Fabric 客戶端模組通訊的 NBT 讀寫能力
+authors:
+  - Avery
+
+permissions:
+  anbteditor.use:
+    description: 允許使用 ANbtEditor 所有編輯功能
+    default: op
+    children:
+      anbteditor.use.item: true
+      anbteditor.use.entity: true
+      anbteditor.use.block: true
+      anbteditor.use.player: true
+  anbteditor.use.item:
+    description: 允許編輯背包物品 NBT
+    default: op
+  anbteditor.use.entity:
+    description: 允許編輯世界實體 NBT
+    default: op
+  anbteditor.use.block:
+    description: 允許編輯方塊實體 NBT
+    default: op
+  anbteditor.use.player:
+    description: 允許編輯玩家自身資料 NBT
+    default: op

@@ -105,6 +105,9 @@ public final class NbtEditorScreen extends Screen {
             topBtnX += 40;
             addRenderableWidget(Button.builder(Component.literal("說明"), btn -> openQuickVisualComponent(LORE_ID))
                     .bounds(topBtnX, 22, 36, 20).build());
+        } else if (workingStack.isEmpty() && rootNode.tag() instanceof CompoundTag) {
+            addRenderableWidget(Button.builder(Component.literal("實體/玩家屬性"), btn -> openEntityProperties())
+                    .bounds(topBtnX, 22, 100, 20).build());
         }
 
         if (componentView && !workingStack.isEmpty()) {
@@ -294,6 +297,15 @@ public final class NbtEditorScreen extends Screen {
                 existing,
                 this::applyComponentUpdate
         );
+    }
+
+    private void openEntityProperties() {
+        if (rootNode.tag() instanceof CompoundTag compound) {
+            this.minecraft.setScreenAndShow(new EntityPropertiesScreen(this, compound, () -> {
+                onTreeMutated();
+                setStatus("已更新實體/玩家屬性", 0xFF55FF55);
+            }));
+        }
     }
 
     private void openAiBridge() {

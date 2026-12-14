@@ -35,6 +35,7 @@ public final class ComponentEditScreen extends Screen {
     private EditBox idBox;
     private EditBox valueBox;
     private List<Identifier> suggestions = List.of();
+    private String lastAutoDefault = "";
     private String errorMessage = "";
 
     public ComponentEditScreen(
@@ -66,7 +67,10 @@ public final class ComponentEditScreen extends Screen {
             idBox.setMaxLength(256);
             idBox.setValue(initialId != null ? initialId.toString() : "");
             idBox.setHint(Component.literal("輸入組件 ID，如 minecraft:custom_data 或 custom_name"));
-            idBox.setResponder(text -> suggestions = RegistryExplorer.suggestComponentIds(text, 6));
+            idBox.setResponder(text -> {
+                suggestions = RegistryExplorer.suggestComponentIds(text, 6);
+                autoFillDefaultIfApplicable(text);
+            });
             suggestions = RegistryExplorer.suggestComponentIds(idBox.getValue(), 6);
             addRenderableWidget(idBox);
             y += 28;
@@ -74,7 +78,12 @@ public final class ComponentEditScreen extends Screen {
 
         valueBox = new EditBox(this.font, leftX, y, boxW, 20, Component.literal("Component SNBT"));
         valueBox.setMaxLength(32767);
-        valueBox.setValue(initialValue != null ? initialValue : "");
+        String startVal = initialValue != null ? initialValue : "";
+        if (startVal.isEmpty() && initialId != null) {
+            startVal = defaultSnbtForComponent(initialId);
+            lastAutoDefault = startVal;
+        }
+        valueBox.setValue(startVal);
         valueBox.setHint(Component.literal("輸入符合該組件 Codec 的 SNBT 值"));
         addRenderableWidget(valueBox);
         y += 32;
@@ -128,6 +137,48 @@ public final class ComponentEditScreen extends Screen {
         }
         onValidatedSave.accept(id, parsedTag);
         onClose();
+    }
+
+    private void autoFillDefaultIfApplicable(String idText) {
+        if (valueBox == null) return;
+        String trimmed = idText.trim();
+        if (trimmed.isEmpty()) return;
+        Identifier id = Identifier.tryParse(trimmed.contains(":") ? trimmed : "minecraft:" + trimmed);
+        if (id == null || RegistryExplorer.findComponentType(id).isEmpty()) return;
+
+        String currentVal = valueBox.getValue();
+        if (currentVal.isEmpty() || currentVal.equals(lastAutoDefault)) {
+            String def = defaultSnbtForComponent(id);
+            if (!def.isEmpty()) {
+                valueBox.setValue(def);
+                lastAutoDefault = def;
+            }
+        }
+    }
+
+    private static String defaultSnbtForComponent(Identifier id) {
+        if (!"minecraft".equals(id.getNamespace())) {
+            return "{}";
+        }
+        return switch (id.getPath()) {
+            case "repair_cost", "damage", "ominous_bottle_amplifier" -> "0";
+            case "max_stack_size" -> "64";
+            case "max_damage" -> "100";
+            case "enchantment_glint_override", "intangible_projectile" -> "true";
+            case "unbreakable", "creative_slot_lock", "hide_additional_tooltip", "hide_tooltip", "custom_data" -> "{}";
+            case "rarity" -> "\"rare\"";
+            case "custom_name", "item_name" -> "\"自訂名稱\"";
+            case "lore" -> "[\"說明文字\"]";
+            case "enchantments", "stored_enchantments" -> "{}";
+            case "attribute_modifiers", "dyed_color" -> "{}";
+            case "custom_model_data" -> "{floats:[1.0f]}";
+            case "food" -> "{nutrition:4,saturation:2.4f}";
+            case "damage_resistant" -> "{types:\"#minecraft:is_fire\"}";
+            case "consumable" -> "{consume_seconds:1.6f}";
+            case "equippable" -> "{slot:\"head\"}";
+            case "tool" -> "{rules:[]}";
+            default -> "{}";
+        };
     }
 
     @Override

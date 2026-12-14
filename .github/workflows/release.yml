@@ -72,21 +72,23 @@ jobs:
         with:
           gradle-version: 'current'
 
-      - name: Build mod JARs (Stonecutter)
+      - name: Build mod JARs (Stonecutter) & Paper plugin
         if: steps.meta.outputs.should_release == 'true'
         run: |
           if [[ -f ./gradlew ]]; then
             chmod +x ./gradlew
             ./gradlew chiseledBuild
+            ./gradlew -p paper-plugin build --no-daemon
           else
             gradle chiseledBuild
+            gradle -p paper-plugin build --no-daemon
           fi
 
       - name: Collect release artifacts
         if: steps.meta.outputs.should_release == 'true'
         run: |
           mkdir -p dist
-          find versions/*/build/libs -maxdepth 1 -type f -name '*.jar' \
+          find versions/*/build/libs paper-plugin/build/libs -maxdepth 1 -type f -name '*.jar' \
             ! -name '*-sources.jar' \
             ! -name '*-javadoc.jar' \
             ! -name 'original-*.jar' \
@@ -168,7 +170,7 @@ jobs:
           fi
 
           shopt -s nullglob
-          JARS=(dist/*.jar)
+          JARS=(dist/anbteditor-fabric-*.jar)
           if [[ ${#JARS[@]} -eq 0 ]]; then
             echo "找不到可供上傳的 JAR 檔案。"
             exit 1
