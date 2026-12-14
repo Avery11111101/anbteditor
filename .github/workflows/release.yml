@@ -222,4 +222,41 @@ jobs:
               exit 1
             fi
           done
+
+          PAPER_JARS=(dist/anbteditor-paper-*.jar)
+          for JAR_FILE in "${PAPER_JARS[@]}"; do
+            PAYLOAD=$(python3 - <<'PY'
+          import json, os, pathlib
+          changelog = pathlib.Path("release_notes.md").read_text(encoding="utf-8") if pathlib.Path("release_notes.md").exists() else ""
+          is_pre = os.environ.get("IS_PRERELEASE", "true").lower() == "true"
+          data = {
+              "name": f"{os.environ['RELEASE_NAME']} (Paper)",
+              "version_number": f"{os.environ['VERSION_NUMBER']}+paper",
+              "changelog": changelog,
+              "dependencies": [],
+              "game_versions": ["26.3", "26.4"],
+              "version_type": "beta" if is_pre else "release",
+              "loaders": ["paper"],
+              "featured": not is_pre,
+              "project_id": os.environ["MODRINTH_PROJECT_ID"],
+              "file_parts": ["file"],
+          }
+          print(json.dumps(data))
+          PY
+            )
+
+            echo "正在上傳 ${JAR_FILE}（Paper 26.3/26.4）至 Modrinth..."
+            RESPONSE=$(curl -sS -w "\n%{http_code}" -X POST "https://api.modrinth.com/v2/version" \
+              -H "Authorization: ${MODRINTH_TOKEN}" \
+              -H "User-Agent: ${GITHUB_REPOSITORY}" \
+              -F "data=${PAYLOAD}" \
+              -F "file=@${JAR_FILE}")
+            HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+            BODY=$(echo "$RESPONSE" | sed '$d')
+            echo "Modrinth API 回應狀態碼（Paper）：${HTTP_CODE}"
+            if [[ "$HTTP_CODE" -lt 200 || "$HTTP_CODE" -ge 300 ]]; then
+              echo "Modrinth 發布失敗（Paper）：${BODY}"
+              exit 1
+            fi
+          done
           echo "已成功發布所有版本至 Modrinth！"
