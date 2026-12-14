@@ -1,0 +1,336 @@
+package com.avery.anbteditor.client.ui;
+
+import com.avery.anbteditor.backend.ApplyOutcome;
+import com.avery.anbteditor.backend.EditorBackend;
+import com.avery.anbteditor.backend.EditorSessionData;
+import com.avery.anbteditor.client.ui.component.ComponentEditScreen;
+import com.avery.anbteditor.client.ui.component.ComponentListWidget;
+import com.avery.anbteditor.client.ui.tree.NbtTreeListWidget;
+import com.avery.anbteditor.client.ui.tree.NbtTreeNode;
+import com.avery.anbteditor.client.ui.tree.NbtValueEditScreen;
+import com.avery.anbteditor.core.ComponentCodecBridge;
+import com.avery.anbteditor.core.SnbtUtils;
+import com.mojang.serialization.DataResult;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * 主編輯視窗：支援 Tree View 與 Item Component View 切換，所有讀寫僅透過 EditorBackend 介面。
+ */
+public final class NbtEditorScreen extends Screen {
+
+    private static final Identifier CUSTOM_DATA_ID = Identifier.withDefaultNamespace("custom_data");
+
+    private final EditorBackend backend;
+    private final EditorSessionData session;
+    private final NbtTreeNode rootNode;
+
+    private ItemStack workingStack;
+    private boolean componentView;
+    private NbtTreeListWidget treeWidget;
+    private ComponentListWidget componentWidget;
+    private EditBox filterBox;
+    private String statusText = "";
+    private int statusColor = 0xFFAAAAAA;
+
+    public NbtEditorScreen(EditorBackend backend, EditorSessionData session) {
+        super(Component.literal("ANbtEditor - " + session.target().displayTitle()));
+        this.backend = backend;
+        this.session = session;
+        this.rootNode = NbtTreeNode.createRoot(session.rootNbt().copy());
+        this.workingStack = session.itemStack().map(ItemStack::copy).orElse(ItemStack.EMPTY);
+        this.componentView = !this.workingStack.isEmpty();
+    }
+
+    @Override
+    protected void init() {
+        clearWidgets();
+        int topY = session.warnings().isEmpty() ? 46 : 62;
+        int listBottom = this.height - 34;
+        int listHeight = Math.max(60, listBottom - topY - 26);
+
+        if (!workingStack.isEmpty()) {
+            addRenderableWidget(Button.builder(
+                    Component.literal(componentView ? "切換: 樹狀檢視 (Tree)" : "切換: 組件檢視 (Components)"),
+                    btn -> {
+                        componentView = !componentView;
+                        init();
+                    }
+            ).bounds(12, 22, 165, 20).build());
+        }
+
+        if (componentView && !workingStack.isEmpty()) {
+            initComponentToolbar(topY);
+            componentWidget = new ComponentListWidget(
+                    this.minecraft,
+                    this.width - 24,
+                    listHeight,
+                    topY + 26,
+                    18,
+                    this::openEditComponent
+            );
+            componentWidget.setX(12);
+            refreshComponentList();
+            addRenderableWidget(componentWidget);
+        } else {
+            initTreeToolbar(topY);
+            treeWidget = new NbtTreeListWidget(
+                    this.minecraft,
+                    this.width - 24,
+                    listHeight,
+                    topY + 26,
+                    18,
+                    this::openEditNode
+            );
+            treeWidget.setX(12);
+            treeWidget.loadFromRoot(rootNode);
+            addRenderableWidget(treeWidget);
+        }
+
+        addRenderableWidget(Button.builder(Component.literal("儲存並套用"), btn -> saveToBackend())
+                .bounds(this.width - 216, this.height - 26, 100, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("關閉"), btn -> onClose())
+                .bounds(this.width - 110, this.height - 26, 98, 20).build());
+    }
+
+    private void initTreeToolbar(int y) {
+        int x = 12;
+        addRenderableWidget(Button.builder(Component.literal("編輯"), btn -> {
+            NbtTreeNode node = treeWidget.getSelectedNode();
+            if (node != null) openEditNode(node);
+        }).bounds(x, y, 52, 20).build());
+        x += 56;
+
+        addRenderableWidget(Button.builder(Component.literal("新增子項"), btn -> {
+            NbtTreeNode node = treeWidget.getSelectedNode();
+            if (node == null) node = rootNode;
+            if (!node.isContainer()) {
+                setStatus("僅 Compound 或 List 節點可新增子項目", 0xFFFF5555);
+                return;
+            }
+            this.minecraft.setScreenAndShow(new NbtValueEditScreen(this, node, true, this::onTreeMutated));
+        }).bounds(x, y, 70, 20).build());
+        x += 74;
+
+        addRenderableWidget(Button.builder(Component.literal("刪除"), btn -> {
+            NbtTreeNode node = treeWidget.getSelectedNode();
+            if (node != null && !node.isRoot()) {
+                node.removeFromParent();
+                onTreeMutated();
+                setStatus("已刪除節點", 0xFF55FF55);
+            }
+        }).bounds(x, y, 52, 20).build());
+        x += 56;
+
+        addRenderableWidget(Button.builder(Component.literal("複製 SNBT"), btn -> {
+            NbtTreeNode node = treeWidget.getSelectedNode();
+            Tag targetTag = node != null ? node.tag() : rootNode.tag();
+            this.minecraft.keyboardHandler.setClipboard(SnbtUtils.toPrettySnbt(targetTag));
+            setStatus("已複製 SNBT 至剪貼簿", 0xFF55FF55);
+        }).bounds(x, y, 82, 20).build());
+        x += 86;
+
+        addRenderableWidget(Button.builder(Component.literal("貼上 SNBT"), btn -> {
+            String clip = this.minecraft.keyboardHandler.getClipboard();
+            NbtTreeNode target = treeWidget.getSelectedNode();
+            if (target == null) target = rootNode;
+            try {
+                target.replaceFromSnbt(clip);
+                onTreeMutated();
+                setStatus("已從剪貼簿貼上並套用 SNBT", 0xFF55FF55);
+            } catch (Exception e) {
+                setStatus("剪貼簿 SNBT 解析失敗: " + e.getMessage(), 0xFFFF5555);
+            }
+        }).bounds(x, y, 82, 20).build());
+    }
+
+    private void initComponentToolbar(int y) {
+        int x = 12;
+        filterBox = new EditBox(this.font, x, y, 130, 20, Component.literal("搜尋組件"));
+        filterBox.setHint(Component.literal("搜尋組件..."));
+        filterBox.setResponder(q -> refreshComponentList());
+        addRenderableWidget(filterBox);
+        x += 136;
+
+        addRenderableWidget(Button.builder(Component.literal("編輯"), btn -> {
+            ComponentCodecBridge.ComponentEntry entry = componentWidget.getSelectedEntry();
+            if (entry != null) openEditComponent(entry);
+        }).bounds(x, y, 50, 20).build());
+        x += 54;
+
+        addRenderableWidget(Button.builder(Component.literal("新增組件"), btn -> openAddComponent())
+                .bounds(x, y, 74, 20).build());
+        x += 78;
+
+        addRenderableWidget(Button.builder(Component.literal("移除"), btn -> {
+            ComponentCodecBridge.ComponentEntry entry = componentWidget.getSelectedEntry();
+            if (entry != null) {
+                removeComponent(entry.id());
+            }
+        }).bounds(x, y, 50, 20).build());
+        x += 54;
+
+        addRenderableWidget(Button.builder(Component.literal("快速編輯 custom_data"), btn -> openQuickCustomData())
+                .bounds(x, y, 136, 20).build());
+    }
+
+    private void openEditNode(NbtTreeNode node) {
+        this.minecraft.setScreenAndShow(new NbtValueEditScreen(this, node, false, this::onTreeMutated));
+    }
+
+    private void onTreeMutated() {
+        if (treeWidget != null) {
+            treeWidget.loadFromRoot(rootNode);
+        }
+        if (!workingStack.isEmpty() && this.minecraft.level != null && rootNode.tag() instanceof CompoundTag c) {
+            ComponentCodecBridge.decodeItemStack(c, this.minecraft.level.registryAccess())
+                    .result()
+                    .ifPresent(stack -> workingStack = stack);
+        }
+    }
+
+    private void refreshComponentList() {
+        if (componentWidget == null || this.minecraft.level == null || workingStack.isEmpty()) {
+            return;
+        }
+        String filter = filterBox != null ? filterBox.getValue() : "";
+        componentWidget.setComponents(
+                ComponentCodecBridge.readComponents(workingStack, this.minecraft.level.registryAccess()),
+                filter
+        );
+    }
+
+    private void openEditComponent(ComponentCodecBridge.ComponentEntry entry) {
+        HolderLookup.Provider registries = this.minecraft.level.registryAccess();
+        this.minecraft.setScreenAndShow(new ComponentEditScreen(
+                this,
+                registries,
+                false,
+                entry.id(),
+                SnbtUtils.toCompactSnbt(entry.serializedValue()),
+                this::applyComponentUpdate
+        ));
+    }
+
+    private void openAddComponent() {
+        HolderLookup.Provider registries = this.minecraft.level.registryAccess();
+        this.minecraft.setScreenAndShow(new ComponentEditScreen(
+                this,
+                registries,
+                true,
+                null,
+                "",
+                this::applyComponentUpdate
+        ));
+    }
+
+    private void openQuickCustomData() {
+        HolderLookup.Provider registries = this.minecraft.level.registryAccess();
+        String existing = ComponentCodecBridge.readComponents(workingStack, registries).stream()
+                .filter(e -> e.id().equals(CUSTOM_DATA_ID))
+                .findFirst()
+                .map(e -> SnbtUtils.toCompactSnbt(e.serializedValue()))
+                .orElse("{}");
+        this.minecraft.setScreenAndShow(new ComponentEditScreen(
+                this,
+                registries,
+                false,
+                CUSTOM_DATA_ID,
+                existing,
+                this::applyComponentUpdate
+        ));
+    }
+
+    private void applyComponentUpdate(Identifier id, Tag tagValue) {
+        HolderLookup.Provider registries = this.minecraft.level.registryAccess();
+        Map<Identifier, Optional<Tag>> updates = new LinkedHashMap<>();
+        updates.put(id, Optional.of(tagValue));
+        DataResult<ItemStack> result = ComponentCodecBridge.applyComponentsToCopy(workingStack, updates, registries);
+        if (result.isError()) {
+            setStatus(result.error().map(DataResult.Error::message).orElse("組件更新失敗"), 0xFFFF5555);
+            return;
+        }
+        workingStack = result.getOrThrow();
+        syncStackToRootTree();
+        refreshComponentList();
+        setStatus("已更新組件 " + id, 0xFF55FF55);
+    }
+
+    private void removeComponent(Identifier id) {
+        HolderLookup.Provider registries = this.minecraft.level.registryAccess();
+        Map<Identifier, Optional<Tag>> updates = new LinkedHashMap<>();
+        updates.put(id, Optional.empty());
+        DataResult<ItemStack> result = ComponentCodecBridge.applyComponentsToCopy(workingStack, updates, registries);
+        if (result.isError()) {
+            setStatus(result.error().map(DataResult.Error::message).orElse("移除失敗"), 0xFFFF5555);
+            return;
+        }
+        workingStack = result.getOrThrow();
+        syncStackToRootTree();
+        refreshComponentList();
+        setStatus("已移除組件 " + id, 0xFF55FF55);
+    }
+
+    private void syncStackToRootTree() {
+        if (this.minecraft.level == null) {
+            return;
+        }
+        ComponentCodecBridge.encodeItemStack(workingStack, this.minecraft.level.registryAccess())
+                .ifPresent(rootNode::replaceTag);
+    }
+
+    private void saveToBackend() {
+        setStatus("正在透過 " + backend.id() + " 寫回...", 0xFFFFFF55);
+        var future = (componentView && !workingStack.isEmpty())
+                ? backend.applyItemStack(session.target(), workingStack)
+                : backend.applyNbt(session.target(), (CompoundTag) rootNode.tag());
+
+        future.whenComplete((outcome, err) -> Minecraft.getInstance().execute(() -> {
+            if (err != null) {
+                setStatus("寫回錯誤: " + err.getMessage(), 0xFFFF5555);
+            } else {
+                ApplyOutcome res = outcome;
+                setStatus(res.message(), res.success() ? 0xFF55FF55 : 0xFFFF5555);
+            }
+        }));
+    }
+
+    private void setStatus(String msg, int color) {
+        this.statusText = msg;
+        this.statusColor = color;
+    }
+
+    @Override
+    //? if >=26.4 {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+    //?} else {
+    /*public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    *///?}
+        graphics.centeredText(this.font, this.title, this.width / 2, 8, 0xFFFFFFFF);
+        String backendBadge = "[" + session.backendName() + "]";
+        graphics.text(this.font, backendBadge, this.width - this.font.width(backendBadge) - 12, 8, 0xFF55FFFF);
+
+        if (!session.warnings().isEmpty()) {
+            graphics.text(this.font, session.warnings().get(0), 12, 46, 0xFFFFAA00);
+        }
+        if (!statusText.isEmpty()) {
+            int maxW = Math.max(100, this.width - 240);
+            graphics.text(this.font, this.font.plainSubstrByWidth(statusText, maxW), 12, this.height - 20, statusColor);
+        }
+    }
+}
