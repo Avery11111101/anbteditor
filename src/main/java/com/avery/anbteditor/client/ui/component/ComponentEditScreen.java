@@ -1,5 +1,6 @@
 package com.avery.anbteditor.client.ui.component;
 
+import com.avery.anbteditor.client.ui.TranslationHelper;
 import com.avery.anbteditor.core.ComponentCodecBridge;
 import com.avery.anbteditor.core.RegistryExplorer;
 import com.avery.anbteditor.core.SnbtUtils;
@@ -13,6 +14,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 import java.util.Optional;
@@ -79,8 +81,25 @@ public final class ComponentEditScreen extends Screen {
 
         addRenderableWidget(Button.builder(Component.literal("驗證並套用"), btn -> tryApply())
                 .bounds(leftX, y, 120, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("取消"), btn -> onClose())
-                .bounds(leftX + 130, y, 100, 20).build());
+        if (addMode) {
+            addRenderableWidget(Button.builder(Component.literal("視覺化編輯"), btn -> openVisualEditor())
+                    .bounds(leftX + 126, y, 110, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("取消"), btn -> onClose())
+                    .bounds(leftX + 242, y, 80, 20).build());
+        } else {
+            addRenderableWidget(Button.builder(Component.literal("取消"), btn -> onClose())
+                    .bounds(leftX + 130, y, 100, 20).build());
+        }
+    }
+
+    private void openVisualEditor() {
+        String idText = idBox.getValue().trim();
+        Identifier id = Identifier.tryParse(idText.contains(":") ? idText : "minecraft:" + idText);
+        if (id == null || RegistryExplorer.findComponentType(id).isEmpty()) {
+            errorMessage = "找不到組件: " + idText;
+            return;
+        }
+        ComponentEditorRouter.openEditor(parent, ItemStack.EMPTY, registries, id, null, onValidatedSave);
     }
 
     private void tryApply() {
@@ -124,7 +143,7 @@ public final class ComponentEditScreen extends Screen {
             int y = 148;
             graphics.text(this.font, "動態註冊表建議 (DATA_COMPONENT_TYPE):", 24, y, 0xFFAAAAAA);
             for (int i = 0; i < suggestions.size(); i++) {
-                graphics.text(this.font, " • " + suggestions.get(i), 28, y + 12 + i * 11, 0xFF55FFFF);
+                graphics.text(this.font, " • " + TranslationHelper.componentDisplayName(suggestions.get(i)), 28, y + 12 + i * 11, 0xFF55FFFF);
             }
         }
         if (!errorMessage.isEmpty()) {

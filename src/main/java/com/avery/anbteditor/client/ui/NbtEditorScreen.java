@@ -4,6 +4,7 @@ import com.avery.anbteditor.backend.ApplyOutcome;
 import com.avery.anbteditor.backend.EditorBackend;
 import com.avery.anbteditor.backend.EditorSessionData;
 import com.avery.anbteditor.client.ui.component.ComponentEditScreen;
+import com.avery.anbteditor.client.ui.component.ComponentEditorRouter;
 import com.avery.anbteditor.client.ui.component.ComponentListWidget;
 import com.avery.anbteditor.client.ui.tree.NbtTreeListWidget;
 import com.avery.anbteditor.client.ui.tree.NbtTreeNode;
@@ -33,6 +34,10 @@ import java.util.Optional;
 public final class NbtEditorScreen extends Screen {
 
     private static final Identifier CUSTOM_DATA_ID = Identifier.withDefaultNamespace("custom_data");
+    private static final Identifier ENCHANTMENTS_ID = Identifier.withDefaultNamespace("enchantments");
+    private static final Identifier ATTRIBUTES_ID = Identifier.withDefaultNamespace("attribute_modifiers");
+    private static final Identifier CUSTOM_NAME_ID = Identifier.withDefaultNamespace("custom_name");
+    private static final Identifier LORE_ID = Identifier.withDefaultNamespace("lore");
 
     private final EditorBackend backend;
     private final EditorSessionData session;
@@ -62,6 +67,7 @@ public final class NbtEditorScreen extends Screen {
         int listBottom = this.height - 34;
         int listHeight = Math.max(60, listBottom - topY - 26);
 
+        int topBtnX = 12;
         if (!workingStack.isEmpty()) {
             addRenderableWidget(Button.builder(
                     Component.literal(componentView ? "切換: 樹狀檢視 (Tree)" : "切換: 組件檢視 (Components)"),
@@ -69,7 +75,26 @@ public final class NbtEditorScreen extends Screen {
                         componentView = !componentView;
                         init();
                     }
-            ).bounds(12, 22, 165, 20).build());
+            ).bounds(topBtnX, 22, 165, 20).build());
+            topBtnX += 169;
+        }
+
+        addRenderableWidget(Button.builder(Component.literal("AI 協作"), btn -> openAiBridge())
+                .bounds(topBtnX, 22, 68, 20).build());
+        topBtnX += 72;
+
+        if (componentView && !workingStack.isEmpty()) {
+            addRenderableWidget(Button.builder(Component.literal("附魔"), btn -> openQuickVisualComponent(ENCHANTMENTS_ID))
+                    .bounds(topBtnX, 22, 40, 20).build());
+            topBtnX += 44;
+            addRenderableWidget(Button.builder(Component.literal("屬性"), btn -> openQuickVisualComponent(ATTRIBUTES_ID))
+                    .bounds(topBtnX, 22, 40, 20).build());
+            topBtnX += 44;
+            addRenderableWidget(Button.builder(Component.literal("名稱"), btn -> openQuickVisualComponent(CUSTOM_NAME_ID))
+                    .bounds(topBtnX, 22, 40, 20).build());
+            topBtnX += 44;
+            addRenderableWidget(Button.builder(Component.literal("說明"), btn -> openQuickVisualComponent(LORE_ID))
+                    .bounds(topBtnX, 22, 40, 20).build());
         }
 
         if (componentView && !workingStack.isEmpty()) {
@@ -206,22 +231,62 @@ public final class NbtEditorScreen extends Screen {
         if (componentWidget == null || this.minecraft.level == null || workingStack.isEmpty()) {
             return;
         }
+        HolderLookup.Provider registries = this.minecraft.level.registryAccess();
         String filter = filterBox != null ? filterBox.getValue() : "";
         componentWidget.setComponents(
-                ComponentCodecBridge.readComponents(workingStack, this.minecraft.level.registryAccess()),
+                ComponentCodecBridge.readComponents(workingStack, registries),
+                registries,
                 filter
         );
     }
 
     private void openEditComponent(ComponentCodecBridge.ComponentEntry entry) {
         HolderLookup.Provider registries = this.minecraft.level.registryAccess();
-        this.minecraft.setScreenAndShow(new ComponentEditScreen(
+        ComponentEditorRouter.openEditor(
+                this,
+                workingStack,
+                registries,
+                entry.id(),
+                entry.serializedValue(),
+                this::applyComponentUpdate
+        );
+    }
+
+    private void openQuickVisualComponent(Identifier id) {
+        HolderLookup.Provider registries = this.minecraft.level.registryAccess();
+        Tag existing = ComponentEditorRouter.findExistingTag(workingStack, registries, id).orElse(null);
+        ComponentEditorRouter.openEditor(
+                this,
+                workingStack,
+                registries,
+                id,
+                existing,
+                this::applyComponentUpdate
+        );
+    }
+
+    private void openAiBridge() {
+        HolderLookup.Provider registries = this.minecraft.level.registryAccess();
+        boolean isItem = componentView && !workingStack.isEmpty();
+        CompoundTag currentRoot = rootNode.tag() instanceof CompoundTag c ? c : new CompoundTag();
+        this.minecraft.setScreenAndShow(new AiBridgeScreen(
                 this,
                 registries,
-                false,
-                entry.id(),
-                SnbtUtils.toCompactSnbt(entry.serializedValue()),
-                this::applyComponentUpdate
+                session.target().displayTitle(),
+                workingStack,
+                currentRoot,
+                isItem,
+                newStack -> {
+                    workingStack = newStack;
+                    syncStackToRootTree();
+                    refreshComponentList();
+                    setStatus("已套用 AI 回覆的物品設定", 0xFF55FF55);
+                },
+                newNbt -> {
+                    rootNode.replaceTag(newNbt);
+                    onTreeMutated();
+                    setStatus("已套用 AI 回覆的 NBT", 0xFF55FF55);
+                }
         ));
     }
 

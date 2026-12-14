@@ -5,7 +5,9 @@
 ## 功能特色
 - **動態註冊表探勘**：執行期直接讀取 `DATA_COMPONENT_TYPE`、`ITEM`、`ENTITY_TYPE`、`BLOCK_ENTITY_TYPE` 註冊表，自動支援原版與其他模組的物品組件，並透過 `Codec` 進行序列化與格式驗證。
 - **雙檢視模式**：
-  - **組件檢視（Component View）**：支援搜尋過濾、動態補全新增/移除 Data Component、快速編輯 `minecraft:custom_data`。
+  - **組件檢視（Component View）**：支援中文翻譯名稱與摘要預覽、搜尋過濾、動態補全新增/移除 Data Component、快速編輯 `minecraft:custom_data`。
+  - **視覺化條件編輯器**：提供專屬 UI 編輯 **附魔（含中文翻譯與任意等級）**、**屬性修飾符（中文屬性、欄位與運算方式）**、**自訂名稱與多行 Lore（含 `&` 色碼與預覽）**、**數值與開關旗標**。
+  - **AI 自然語言協作**：內建「AI 協作」視窗，一鍵複製含目前物品/NBT 與格式規範的提示詞給外部 AI，並支援貼上 AI 回覆（Markdown 程式碼區塊、`/give` 指令、SNBT 或組件補丁）自動驗證套用。
   - **樹狀檢視（Tree View）**：支援全部 12 種 NBT 型別編輯、展開/收合、單節點與整顆樹 SNBT 複製／貼上。
 - **三層後端自動路由**：
   1. `IntegratedServerBackend`：單人世界直接安全排程至整合伺服器執行緒讀寫物品、實體、方塊實體與玩家資料。

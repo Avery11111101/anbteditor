@@ -1,12 +1,13 @@
 package com.avery.anbteditor.client.ui.component;
 
+import com.avery.anbteditor.client.ui.TranslationHelper;
 import com.avery.anbteditor.core.ComponentCodecBridge;
-import com.avery.anbteditor.core.SnbtUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -14,11 +15,12 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
- * 物品組件友善檢視清單，顯示目前 ItemStack 的所有 Data Components。
+ * 物品組件友善檢視清單，顯示目前 ItemStack 的所有 Data Components（含中文名稱與摘要）。
  */
 public final class ComponentListWidget extends ObjectSelectionList<ComponentListWidget.Entry> {
 
     private final Consumer<ComponentCodecBridge.ComponentEntry> onEditRequested;
+    private HolderLookup.Provider registries;
     private long lastClickTime;
     private ComponentCodecBridge.ComponentEntry lastClicked;
 
@@ -39,11 +41,18 @@ public final class ComponentListWidget extends ObjectSelectionList<ComponentList
         return Math.max(240, this.width - 24);
     }
 
-    public void setComponents(List<ComponentCodecBridge.ComponentEntry> entries, String filter) {
+    public void setComponents(
+            List<ComponentCodecBridge.ComponentEntry> entries,
+            HolderLookup.Provider registries,
+            String filter
+    ) {
+        this.registries = registries;
         String q = filter == null ? "" : filter.trim().toLowerCase(Locale.ROOT);
         clearEntries();
         for (ComponentCodecBridge.ComponentEntry entry : entries) {
-            if (q.isEmpty() || entry.id().toString().toLowerCase(Locale.ROOT).contains(q)) {
+            String idStr = entry.id().toString().toLowerCase(Locale.ROOT);
+            String zhStr = TranslationHelper.componentDisplayName(entry.id()).toLowerCase(Locale.ROOT);
+            if (q.isEmpty() || idStr.contains(q) || zhStr.contains(q)) {
                 addEntry(new Entry(entry));
             }
         }
@@ -83,7 +92,7 @@ public final class ComponentListWidget extends ObjectSelectionList<ComponentList
                 graphics.fill(x, y, x + w, y + getContentHeight(), 0x33FFFFFF);
             }
 
-            String idStr = entry.id().toString();
+            String label = TranslationHelper.componentDisplayName(entry.id());
             String badge = entry.isPrototypeDefault() ? "[預設] " : "[自訂] ";
             int badgeColor = entry.isPrototypeDefault() ? 0xFF888888 : 0xFF55FF55;
 
@@ -91,15 +100,17 @@ public final class ComponentListWidget extends ObjectSelectionList<ComponentList
             graphics.text(font, badge, curX, y + 4, badgeColor);
             curX += font.width(badge);
 
-            graphics.text(font, idStr, curX, y + 4, 0xFF55FFFF);
-            curX += font.width(idStr);
+            graphics.text(font, label, curX, y + 4, 0xFF55FFFF);
+            curX += font.width(label);
 
             String sep = " = ";
             graphics.text(font, sep, curX, y + 4, 0xFFCCCCCC);
             curX += font.width(sep);
 
             int maxW = Math.max(40, (x + w) - curX - 6);
-            String val = SnbtUtils.toCompactSnbt(entry.serializedValue());
+            String val = registries != null
+                    ? TranslationHelper.summarizeComponent(entry, registries)
+                    : entry.serializedValue().toString();
             graphics.text(font, font.plainSubstrByWidth(val, maxW), curX, y + 4, 0xFFE0E0E0);
         }
 
@@ -117,7 +128,7 @@ public final class ComponentListWidget extends ObjectSelectionList<ComponentList
 
         @Override
         public Component getNarration() {
-            return Component.literal(entry.id().toString());
+            return Component.literal(TranslationHelper.componentDisplayName(entry.id()));
         }
     }
 }
