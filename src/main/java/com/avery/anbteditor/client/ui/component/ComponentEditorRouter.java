@@ -30,15 +30,65 @@ public final class ComponentEditorRouter {
     private static final Identifier CUSTOM_NAME = Identifier.withDefaultNamespace("custom_name");
     private static final Identifier ITEM_NAME = Identifier.withDefaultNamespace("item_name");
     private static final Identifier LORE = Identifier.withDefaultNamespace("lore");
-    private static final Identifier UNBREAKABLE = Identifier.withDefaultNamespace("unbreakable");
     private static final Identifier GLINT_OVERRIDE = Identifier.withDefaultNamespace("enchantment_glint_override");
+    private static final Identifier TOOLTIP_DISPLAY = Identifier.withDefaultNamespace("tooltip_display");
+    private static final Identifier DAMAGE_RESISTANT = Identifier.withDefaultNamespace("damage_resistant");
 
-    private static final Set<Identifier> INT_COMPONENTS = Set.of(
-            Identifier.withDefaultNamespace("damage"),
-            Identifier.withDefaultNamespace("max_damage"),
-            Identifier.withDefaultNamespace("max_stack_size"),
-            Identifier.withDefaultNamespace("repair_cost"),
-            Identifier.withDefaultNamespace("ominous_bottle_amplifier")
+    private static Set<Identifier> mcSet(String... paths) {
+        return java.util.Arrays.stream(paths)
+                .map(Identifier::withDefaultNamespace)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    private static final Set<Identifier> UNIT_COMPONENTS = mcSet(
+            "unbreakable", "glider", "intangible_projectile", "creative_slot_lock"
+    );
+
+    private static final Set<Identifier> INT_COMPONENTS = mcSet(
+            "damage", "max_damage", "max_stack_size", "repair_cost",
+            "ominous_bottle_amplifier", "enchantable", "map_id"
+    );
+
+    private static final Set<Identifier> IDENTIFIER_COMPONENTS = mcSet(
+            "item_model", "tooltip_style", "break_sound", "note_block_sound",
+            "damage_type", "block_transformer", "provides_trim_material",
+            "provides_banner_patterns", "provides_pottery_pattern",
+            "instrument", "jukebox_playable"
+    );
+
+    private static final Set<Identifier> COLOR_COMPONENTS = mcSet("dyed_color", "map_color");
+    private static final Set<Identifier> FLOAT_COMPONENTS = mcSet("potion_duration_scale", "minimum_attack_charge");
+    private static final Set<Identifier> POTION_EFFECT_COMPONENTS = mcSet("potion_contents", "suspicious_stew_effects");
+    private static final Set<Identifier> FOOD_CONSUMABLE_COMPONENTS = mcSet("food", "consumable", "use_effects", "death_protection");
+    private static final Set<Identifier> COOLDOWN_REMAINDER_COMPONENTS = mcSet("use_cooldown", "use_remainder");
+    private static final Set<Identifier> TOOL_WEAPON_COMPONENTS = mcSet("tool", "weapon", "blocks_attacks");
+    private static final Set<Identifier> EQUIPPABLE_REPAIR_COMPONENTS = mcSet("equippable", "repairable");
+    private static final Set<Identifier> COMBAT_RANGE_ANIMATION_COMPONENTS = mcSet(
+            "attack_range", "kinetic_weapon", "piercing_weapon", "attack_animation", "interact_animation"
+    );
+    private static final Set<Identifier> BLOCK_PREDICATE_COMPONENTS = mcSet(
+            "can_place_on", "can_break", "block_state", "debug_stick_state", "lock"
+    );
+    private static final Set<Identifier> TRIM_PROFILE_COMPONENTS = mcSet("trim", "profile");
+    private static final Set<Identifier> BANNER_POTTERY_COMPONENTS = mcSet("banner_patterns", "base_color", "dye", "pot_decorations");
+    private static final Set<Identifier> CONTAINER_LOOT_COMPONENTS = mcSet("container", "bundle_contents", "charged_projectiles", "container_loot");
+    private static final Set<Identifier> BOOK_CONTENT_COMPONENTS = mcSet("writable_book_content", "written_book_content");
+    private static final Set<Identifier> EMBEDDED_NBT_COMPONENTS = mcSet(
+            "entity_data", "bucket_entity_data", "block_entity_data", "bees", "sulfur_cube_content"
+    );
+    private static final Set<Identifier> FIREWORK_COMPONENTS = mcSet("firework_explosion", "fireworks");
+    private static final Set<Identifier> MAP_TRACKER_COMPONENTS = mcSet("map_decorations", "map_post_processing", "lodestone_tracker");
+    private static final Set<Identifier> MISC_VARIANT_COMPONENTS = mcSet(
+            "recipes", "compostable", "cooking_fuel", "brewing_fuel",
+            "additional_trade_cost", "villager_food", "dispense_behavior",
+            "axolotl/variant", "cat/variant", "cat/sound_variant", "cat/collar",
+            "chicken/variant", "chicken/sound_variant", "cow/variant", "cow/sound_variant",
+            "fox/variant", "frog/variant", "horse/variant", "llama/variant",
+            "mooshroom/variant", "painting/variant", "parrot/variant",
+            "pig/variant", "pig/sound_variant", "rabbit/variant", "salmon/size",
+            "sheep/color", "shulker/color",
+            "tropical_fish/pattern", "tropical_fish/base_color", "tropical_fish/pattern_color",
+            "villager/variant", "wolf/variant", "wolf/sound_variant", "wolf/collar"
     );
 
     private ComponentEditorRouter() {
@@ -89,7 +139,7 @@ public final class ComponentEditorRouter {
             return;
         }
 
-        if (id.equals(UNBREAKABLE)) {
+        if (UNIT_COMPONENTS.contains(id)) {
             mc.setScreenAndShow(new SimpleValueComponentEditScreen(
                     parent, registries, id, SimpleValueComponentEditScreen.Mode.UNIT,
                     existingValue != null ? existingValue : new CompoundTag(), onSaved
@@ -109,6 +159,148 @@ public final class ComponentEditorRouter {
             mc.setScreenAndShow(new SimpleValueComponentEditScreen(
                     parent, registries, id, SimpleValueComponentEditScreen.Mode.INT,
                     existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (IDENTIFIER_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new SimpleValueComponentEditScreen(
+                    parent, registries, id, SimpleValueComponentEditScreen.Mode.IDENTIFIER,
+                    existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (COLOR_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new ColorComponentEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (id.equals(TOOLTIP_DISPLAY)) {
+            mc.setScreenAndShow(new TooltipDisplayEditScreen(
+                    parent, workingStack, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (id.equals(DAMAGE_RESISTANT)) {
+            mc.setScreenAndShow(new DamageResistantEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (FLOAT_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new SimpleValueComponentEditScreen(
+                    parent, registries, id, SimpleValueComponentEditScreen.Mode.FLOAT,
+                    existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (POTION_EFFECT_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new PotionContentsEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (FOOD_CONSUMABLE_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new FoodConsumableEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (COOLDOWN_REMAINDER_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new UseCooldownRemainderEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (TOOL_WEAPON_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new ToolWeaponEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (EQUIPPABLE_REPAIR_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new EquippableRepairEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (COMBAT_RANGE_ANIMATION_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new CombatRangeAnimationEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (BLOCK_PREDICATE_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new BlockPredicateEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (TRIM_PROFILE_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new TrimProfileEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (BANNER_POTTERY_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new BannerPotteryEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (CONTAINER_LOOT_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new ContainerLootEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (BOOK_CONTENT_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new BookContentEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (EMBEDDED_NBT_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new EmbeddedNbtDataEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (FIREWORK_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new FireworksEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (MAP_TRACKER_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new MapTrackerEditScreen(
+                    parent, registries, id, existingValue, onSaved
+            ));
+            return;
+        }
+
+        if (MISC_VARIANT_COMPONENTS.contains(id)) {
+            mc.setScreenAndShow(new MiscVariantEditScreen(
+                    parent, registries, id, existingValue, onSaved
             ));
             return;
         }
