@@ -24,18 +24,24 @@ public final class NbtTargetHandler {
     private NbtTargetHandler() {
     }
 
+    private static boolean hasNode(Player player, String permissionNode) {
+        return player.isOp()
+                || player.hasPermission("anbteditor.use")
+                || player.hasPermission(permissionNode);
+    }
+
     public static int computeCapabilityMask(Player player) {
         int mask = 0;
-        if (player.hasPermission("anbteditor.use.item")) {
+        if (hasPermission(player, TargetType.INVENTORY_SLOT)) {
             mask |= AnbtProtocol.CAP_ITEM;
         }
-        if (player.hasPermission("anbteditor.use.entity")) {
+        if (hasPermission(player, TargetType.ENTITY_UUID)) {
             mask |= AnbtProtocol.CAP_ENTITY;
         }
-        if (player.hasPermission("anbteditor.use.block")) {
+        if (hasPermission(player, TargetType.BLOCK_POS)) {
             mask |= AnbtProtocol.CAP_BLOCK_ENTITY;
         }
-        if (player.hasPermission("anbteditor.use.player")) {
+        if (hasPermission(player, TargetType.PLAYER_UUID)) {
             mask |= AnbtProtocol.CAP_PLAYER;
         }
         return mask;
@@ -43,10 +49,10 @@ public final class NbtTargetHandler {
 
     public static boolean hasPermission(Player player, TargetType type) {
         return switch (type) {
-            case INVENTORY_SLOT -> player.hasPermission("anbteditor.use.item");
-            case ENTITY_UUID -> player.hasPermission("anbteditor.use.entity");
-            case BLOCK_POS -> player.hasPermission("anbteditor.use.block");
-            case PLAYER_UUID -> player.hasPermission("anbteditor.use.player");
+            case INVENTORY_SLOT -> hasNode(player, "anbteditor.use.item");
+            case ENTITY_UUID -> hasNode(player, "anbteditor.use.entity");
+            case BLOCK_POS -> hasNode(player, "anbteditor.use.block");
+            case PLAYER_UUID -> hasNode(player, "anbteditor.use.player");
         };
     }
 

@@ -1,5 +1,7 @@
 package com.avery.anbteditor.paper.gui;
 
+import com.avery.anbteditor.paper.nbt.NbtTargetHandler;
+import com.avery.anbteditor.paper.protocol.AnbtProtocol.TargetType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -31,7 +33,7 @@ public final class MainMenuGui {
                 "&b編輯主手物品",
                 List.of("&7編輯目前主手所持物品的名稱、", "&7Lore、附魔、耐久與 SNBT。", "", "&e▶ 點擊開啟")
         ), event -> {
-            if (!player.hasPermission("anbteditor.use.item")) {
+            if (!NbtTargetHandler.hasPermission(player, TargetType.INVENTORY_SLOT)) {
                 player.sendMessage(Component.text("[ANbtEditor] 權限不足 (需要 anbteditor.use.item)", NamedTextColor.RED));
                 return;
             }
@@ -43,7 +45,7 @@ public final class MainMenuGui {
                 "&a編輯準心實體",
                 List.of("&7編輯你準心所指向的實體", "&7（名稱、無敵、AI、血量與 SNBT）。", "", "&e▶ 點擊開啟")
         ), event -> {
-            if (!player.hasPermission("anbteditor.use.entity")) {
+            if (!NbtTargetHandler.hasPermission(player, TargetType.ENTITY_UUID)) {
                 player.sendMessage(Component.text("[ANbtEditor] 權限不足 (需要 anbteditor.use.entity)", NamedTextColor.RED));
                 return;
             }
@@ -67,7 +69,7 @@ public final class MainMenuGui {
                 "&e編輯準心方塊實體",
                 List.of("&7檢視與編輯準心指向方塊的", "&7方塊實體 SNBT（箱子、告示牌等）。", "", "&e▶ 點擊開啟")
         ), event -> {
-            if (!player.hasPermission("anbteditor.use.block")) {
+            if (!NbtTargetHandler.hasPermission(player, TargetType.BLOCK_POS)) {
                 player.sendMessage(Component.text("[ANbtEditor] 權限不足 (需要 anbteditor.use.block)", NamedTextColor.RED));
                 return;
             }
@@ -85,7 +87,7 @@ public final class MainMenuGui {
                 "&d編輯自身資料",
                 List.of("&7編輯自己的血量、等級、飽食度", "&7以及完整玩家 SNBT。", "", "&e▶ 點擊開啟")
         ), event -> {
-            if (!player.hasPermission("anbteditor.use.player")) {
+            if (!NbtTargetHandler.hasPermission(player, TargetType.PLAYER_UUID)) {
                 player.sendMessage(Component.text("[ANbtEditor] 權限不足 (需要 anbteditor.use.player)", NamedTextColor.RED));
                 return;
             }

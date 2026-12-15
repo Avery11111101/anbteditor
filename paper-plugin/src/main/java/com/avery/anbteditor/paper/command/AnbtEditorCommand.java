@@ -72,7 +72,7 @@ public final class AnbtEditorCommand implements TabExecutor {
     }
 
     private boolean handleItem(Player player) {
-        if (!player.hasPermission("anbteditor.use.item")) {
+        if (!NbtTargetHandler.hasPermission(player, TargetType.INVENTORY_SLOT)) {
             player.sendMessage(Component.text("[ANbtEditor] 權限不足 (anbteditor.use.item)", NamedTextColor.RED));
             return true;
         }
@@ -81,7 +81,7 @@ public final class AnbtEditorCommand implements TabExecutor {
     }
 
     private boolean handleEntity(Player player) {
-        if (!player.hasPermission("anbteditor.use.entity")) {
+        if (!NbtTargetHandler.hasPermission(player, TargetType.ENTITY_UUID)) {
             player.sendMessage(Component.text("[ANbtEditor] 權限不足 (anbteditor.use.entity)", NamedTextColor.RED));
             return true;
         }
@@ -99,7 +99,7 @@ public final class AnbtEditorCommand implements TabExecutor {
     }
 
     private boolean handleBlock(Player player) {
-        if (!player.hasPermission("anbteditor.use.block")) {
+        if (!NbtTargetHandler.hasPermission(player, TargetType.BLOCK_POS)) {
             player.sendMessage(Component.text("[ANbtEditor] 權限不足 (anbteditor.use.block)", NamedTextColor.RED));
             return true;
         }
@@ -113,7 +113,7 @@ public final class AnbtEditorCommand implements TabExecutor {
     }
 
     private boolean handlePlayer(Player player, String[] args) {
-        if (!player.hasPermission("anbteditor.use.player")) {
+        if (!NbtTargetHandler.hasPermission(player, TargetType.PLAYER_UUID)) {
             player.sendMessage(Component.text("[ANbtEditor] 權限不足 (anbteditor.use.player)", NamedTextColor.RED));
             return true;
         }

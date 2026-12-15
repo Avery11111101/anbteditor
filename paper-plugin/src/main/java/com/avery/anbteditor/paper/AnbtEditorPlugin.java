@@ -20,6 +20,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
+import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.ByteArrayOutputStream;
@@ -36,7 +37,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class AnbtEditorPlugin extends JavaPlugin implements PluginMessageListener, Listener {
 
     private final Map<UUID, Map<UUID, PendingTransfer>> pendingTransfers = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> lastSentCapabilityMask = new ConcurrentHashMap<>();
     private ChatInputManager chatInputManager;
+    private BukkitTask capabilitySyncTask;
 
     @Override
     public void onEnable() {
@@ -63,11 +66,17 @@ public final class AnbtEditorPlugin extends JavaPlugin implements PluginMessageL
         }
 
         getLogger().info("ANbtEditor Paper 橋接外掛已啟用 (協定版本: " + AnbtProtocol.PROTOCOL_VERSION + ")");
+        this.capabilitySyncTask = Bukkit.getScheduler().runTaskTimer(this, this::syncOnlinePlayerCapabilities, 40L, 40L);
     }
 
     @Override
     public void onDisable() {
+        if (capabilitySyncTask != null) {
+            capabilitySyncTask.cancel();
+            capabilitySyncTask = null;
+        }
         pendingTransfers.clear();
+        lastSentCapabilityMask.clear();
         if (chatInputManager != null) {
             chatInputManager.clearAll();
         }
@@ -98,7 +107,9 @@ public final class AnbtEditorPlugin extends JavaPlugin implements PluginMessageL
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        pendingTransfers.remove(event.getPlayer().getUniqueId());
+        UUID uuid = event.getPlayer().getUniqueId();
+        pendingTransfers.remove(uuid);
+        lastSentCapabilityMask.remove(uuid);
     }
 
     @Override
@@ -198,6 +209,19 @@ public final class AnbtEditorPlugin extends JavaPlugin implements PluginMessageL
         }
     }
 
+    private void syncOnlinePlayerCapabilities() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!player.isOnline() || !player.getListeningPluginChannels().contains(AnbtProtocol.CHANNEL_HANDSHAKE)) {
+                continue;
+            }
+            int currentMask = NbtTargetHandler.computeCapabilityMask(player);
+            Integer previousMask = lastSentCapabilityMask.get(player.getUniqueId());
+            if (previousMask == null || previousMask != currentMask) {
+                sendHandshake(player, currentMask);
+            }
+        }
+    }
+
     private void sendHandshake(Player player, int capabilityMask) {
         try {
             String version = getPluginMeta().getVersion();
@@ -207,6 +231,7 @@ public final class AnbtEditorPlugin extends JavaPlugin implements PluginMessageL
                 ByteBufIO.writeVarInt(out, capabilityMask);
             });
             player.sendPluginMessage(this, AnbtProtocol.CHANNEL_HANDSHAKE, packet);
+            lastSentCapabilityMask.put(player.getUniqueId(), capabilityMask);
         } catch (IOException e) {
             getLogger().warning("發送 Handshake 失敗: " + e.getMessage());
         }
