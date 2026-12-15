@@ -1,5 +1,9 @@
 package com.avery.anbteditor.paper;
 
+import com.avery.anbteditor.paper.command.AnbtEditorCommand;
+import com.avery.anbteditor.paper.gui.ChatInputManager;
+import com.avery.anbteditor.paper.gui.GuiListener;
+import com.avery.anbteditor.paper.gui.MainMenuGui;
 import com.avery.anbteditor.paper.nbt.NbtTargetHandler;
 import com.avery.anbteditor.paper.nbt.NbtTargetHandler.TargetException;
 import com.avery.anbteditor.paper.nbt.NbtTargetHandler.TargetLocator;
@@ -32,6 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class AnbtEditorPlugin extends JavaPlugin implements PluginMessageListener, Listener {
 
     private final Map<UUID, Map<UUID, PendingTransfer>> pendingTransfers = new ConcurrentHashMap<>();
+    private ChatInputManager chatInputManager;
 
     @Override
     public void onEnable() {
@@ -44,13 +49,28 @@ public final class AnbtEditorPlugin extends JavaPlugin implements PluginMessageL
         messenger.registerOutgoingPluginChannel(this, AnbtProtocol.CHANNEL_DATA_CHUNK);
         messenger.registerOutgoingPluginChannel(this, AnbtProtocol.CHANNEL_APPLY_RESULT);
 
+        this.chatInputManager = new ChatInputManager(this);
+        MainMenuGui mainMenuGui = new MainMenuGui(chatInputManager);
+
         getServer().getPluginManager().registerEvents(this, this);
+        getServer().getPluginManager().registerEvents(new GuiListener(chatInputManager), this);
+
+        var cmd = getCommand("anbteditor");
+        if (cmd != null) {
+            AnbtEditorCommand executor = new AnbtEditorCommand(chatInputManager, mainMenuGui);
+            cmd.setExecutor(executor);
+            cmd.setTabCompleter(executor);
+        }
+
         getLogger().info("ANbtEditor Paper 橋接外掛已啟用 (協定版本: " + AnbtProtocol.PROTOCOL_VERSION + ")");
     }
 
     @Override
     public void onDisable() {
         pendingTransfers.clear();
+        if (chatInputManager != null) {
+            chatInputManager.clearAll();
+        }
         getServer().getMessenger().unregisterIncomingPluginChannel(this);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
     }

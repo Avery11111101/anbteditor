@@ -22,6 +22,8 @@ public final class NmsNbtBridge {
     private static Class<?> compoundTagClass;
     private static Method nbtIoReadMethod;
     private static Method nbtIoWriteMethod;
+    private static Method tagParserMethod;
+    private static Method compoundTagMergeMethod;
 
     private static boolean supportsValueIo;
     private static Class<?> holderLookupProviderClass;
@@ -45,6 +47,12 @@ public final class NmsNbtBridge {
             nbtIoReadMethod = nbtIoClass.getMethod("read", DataInput.class);
             nbtIoWriteMethod = nbtIoClass.getMethod("write", compoundTagClass, DataOutput.class);
             holderLookupProviderClass = Class.forName("net.minecraft.core.HolderLookup$Provider");
+            compoundTagMergeMethod = compoundTagClass.getMethod("merge", compoundTagClass);
+            Class<?> tagParserClass = Class.forName("net.minecraft.nbt.TagParser");
+            tagParserMethod = findMethod(tagParserClass, "parseCompoundFully", String.class);
+            if (tagParserMethod == null) {
+                tagParserMethod = findMethod(tagParserClass, "parseTag", String.class);
+            }
         } catch (Exception e) {
             throw new TargetException(AnbtProtocol.STATUS_INTERNAL_ERROR, "無法初始化 Paper NMS NBT 橋接: " + unwrapMessage(e));
         }
@@ -213,5 +221,52 @@ public final class NmsNbtBridge {
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(rawNbt))) {
             return nbtIoReadMethod.invoke(null, in);
         }
+    }
+
+    public static String rawNbtToSnbt(byte[] rawNbt) throws TargetException {
+        ensureInit();
+        try {
+            Object tag = readTagFromBytes(rawNbt);
+            return tag.toString();
+        } catch (Exception e) {
+            throw new TargetException(AnbtProtocol.STATUS_INTERNAL_ERROR, "轉換 SNBT 失敗: " + unwrapMessage(e));
+        }
+    }
+
+    public static byte[] snbtToRawNbt(String snbt) throws TargetException {
+        ensureInit();
+        try {
+            Object tag = parseSnbtToTag(snbt);
+            return writeTagToBytes(tag);
+        } catch (TargetException te) {
+            throw te;
+        } catch (Exception e) {
+            throw new TargetException(AnbtProtocol.STATUS_INVALID_FORMAT, "SNBT 語法錯誤: " + unwrapMessage(e));
+        }
+    }
+
+    public static byte[] mergeSnbt(byte[] baseRawNbt, String patchSnbt) throws TargetException {
+        ensureInit();
+        try {
+            Object baseTag = readTagFromBytes(baseRawNbt);
+            Object patchTag = parseSnbtToTag(patchSnbt);
+            compoundTagMergeMethod.invoke(baseTag, patchTag);
+            return writeTagToBytes(baseTag);
+        } catch (TargetException te) {
+            throw te;
+        } catch (Exception e) {
+            throw new TargetException(AnbtProtocol.STATUS_INVALID_FORMAT, "合併 SNBT 失敗: " + unwrapMessage(e));
+        }
+    }
+
+    private static Object parseSnbtToTag(String snbt) throws Exception {
+        if (tagParserMethod == null) {
+            throw new TargetException(AnbtProtocol.STATUS_INTERNAL_ERROR, "伺服器不支援 TagParser 解析");
+        }
+        Object parsed = tagParserMethod.invoke(null, snbt);
+        if (parsed == null || !compoundTagClass.isInstance(parsed)) {
+            throw new TargetException(AnbtProtocol.STATUS_INVALID_FORMAT, "SNBT 必須為複合標籤 {...}");
+        }
+        return parsed;
     }
 }

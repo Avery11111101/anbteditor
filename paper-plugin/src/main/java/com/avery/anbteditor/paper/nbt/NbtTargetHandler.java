@@ -87,6 +87,25 @@ public final class NbtTargetHandler {
         };
     }
 
+    public static String readSnbt(Player requester, TargetLocator locator) throws TargetException {
+        byte[] raw = readRawNbt(requester, locator);
+        return NmsNbtBridge.rawNbtToSnbt(raw);
+    }
+
+    public static String applySnbt(Player requester, TargetLocator locator, String snbt, boolean merge) throws TargetException {
+        if (!hasPermission(requester, locator.type())) {
+            throw new TargetException(AnbtProtocol.STATUS_PERMISSION_DENIED, "權限不足，無法寫入此目標");
+        }
+        byte[] nextRaw;
+        if (merge) {
+            byte[] currentRaw = readRawNbt(requester, locator);
+            nextRaw = NmsNbtBridge.mergeSnbt(currentRaw, snbt);
+        } else {
+            nextRaw = NmsNbtBridge.snbtToRawNbt(snbt);
+        }
+        return applyRawNbt(requester, locator, nextRaw);
+    }
+
     private static byte[] readInventorySlot(Player player, int slot) throws TargetException {
         if (slot < 0 || slot > 40) {
             throw new TargetException(AnbtProtocol.STATUS_INVALID_FORMAT, "無效的背包槽位: " + slot);

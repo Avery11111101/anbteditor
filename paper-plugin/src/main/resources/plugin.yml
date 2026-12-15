@@ -2,9 +2,15 @@ name: ANbtEditor
 version: '${version}'
 main: com.avery.anbteditor.paper.AnbtEditorPlugin
 api-version: '1.21'
-description: ANbtEditor Paper 橋接外掛，提供與 Fabric 客戶端模組通訊的 NBT 讀寫能力
+description: ANbtEditor Paper 橋接外掛，提供與 Fabric 客戶端模組通訊及獨立 /anbteditor 視覺化編輯能力
 authors:
   - Avery
+
+commands:
+  anbteditor:
+    description: 開啟 ANbtEditor 視覺化選單或執行 SNBT 操作（免裝客戶端模組）
+    usage: /<command> [gui|item|entity|block|player|snbt|help]
+    aliases: [anbt, nbte]
 
 permissions:
   anbteditor.use:
