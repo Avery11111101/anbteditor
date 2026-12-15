@@ -65,10 +65,20 @@ public final class PaperClientNetwork {
         });
 
         ClientPlayNetworking.registerGlobalReceiver(ApplyResultPayload.TYPE, (payload, context) -> {
-            CompletableFuture<ApplyOutcome> future = PENDING_APPLIES.remove(payload.transferId());
-            if (future != null) {
+            UUID transferId = payload.transferId();
+            CompletableFuture<ApplyOutcome> applyFuture = PENDING_APPLIES.remove(transferId);
+            if (applyFuture != null) {
                 boolean ok = payload.status() == ApplyResultPayload.Status.OK;
-                future.complete(new ApplyOutcome(ok, payload.message()));
+                applyFuture.complete(new ApplyOutcome(ok, payload.message()));
+                return;
+            }
+            CompletableFuture<CompoundTag> readFuture = PENDING_READS.remove(transferId);
+            if (readFuture != null) {
+                CHUNKER.clear(transferId);
+                String msg = (payload.message() == null || payload.message().isBlank())
+                        ? payload.status().name()
+                        : payload.message();
+                readFuture.completeExceptionally(new IllegalStateException(msg));
             }
         });
 

@@ -22,6 +22,8 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 
 import java.util.Optional;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeoutException;
 
 /**
  * 客戶端入口：註冊快捷鍵、網路監聽與目標自動偵測路由。
@@ -72,7 +74,13 @@ public class ANbtEditorClient implements ClientModInitializer {
         EditorBackend backend = resolved.get().backend();
         backend.load(target).whenComplete((session, err) -> mc.execute(() -> {
             if (err != null) {
-                mc.player.sendSystemMessage(Component.literal("§c[ANbtEditor] 讀取失敗: " + err.getMessage()));
+                Throwable cause = (err instanceof CompletionException && err.getCause() != null)
+                        ? err.getCause()
+                        : err;
+                String msg = cause instanceof TimeoutException
+                        ? "等待伺服器回應逾時（10 秒），請確認伺服器已安裝最新版 ANbtEditor 外掛並檢查伺服器 Console 日誌"
+                        : (cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName());
+                mc.player.sendSystemMessage(Component.literal("§c[ANbtEditor] 讀取失敗: " + msg));
                 return;
             }
             mc.setScreenAndShow(new NbtEditorScreen(backend, session));

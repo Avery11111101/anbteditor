@@ -120,6 +120,9 @@ public final class AnbtEditorPlugin extends JavaPlugin implements PluginMessageL
             }
         } catch (TargetException te) {
             sendApplyResult(player, requestId, te.status, te.getMessage());
+        } catch (Exception e) {
+            getLogger().log(java.util.logging.Level.WARNING, "讀取目標 NBT 失敗 (" + player.getName() + ")", e);
+            sendApplyResult(player, requestId, AnbtProtocol.STATUS_INTERNAL_ERROR, "讀取失敗: " + e.getMessage());
         }
     }
 
