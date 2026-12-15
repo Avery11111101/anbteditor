@@ -26,10 +26,10 @@ public final class PaperBridgeBackend implements EditorBackend {
 
     @Override
     public boolean supports(EditorTarget target) {
-        HandshakePayload handshake = PaperClientNetwork.getHandshake();
-        if (handshake == null) {
+        if (!PaperClientNetwork.isPluginAvailable()) {
             return false;
         }
+        HandshakePayload handshake = PaperClientNetwork.getHandshake();
         return switch (target) {
             case EditorTarget.ItemSlotTarget ignored -> handshake.supports(AnbtProtocol.CAP_ITEM);
             case EditorTarget.EntityTarget ignored -> handshake.supports(AnbtProtocol.CAP_ENTITY);

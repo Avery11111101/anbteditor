@@ -1,5 +1,9 @@
 package com.avery.anbteditor.backend;
 
+import com.avery.anbteditor.client.PaperClientNetwork;
+import com.avery.anbteditor.protocol.AnbtProtocol;
+import com.avery.anbteditor.protocol.payload.HandshakePayload;
+
 import java.util.Optional;
 
 /**
@@ -28,9 +32,18 @@ public final class BackendRouter {
     }
 
     public String explainUnavailable(EditorTarget target) {
-        if (target instanceof EditorTarget.ItemSlotTarget) {
-            return "伺服器未安裝配套 Paper 外掛，僅可使用創造模式物品編輯（請先切換至創造模式）。";
+        HandshakePayload handshake = PaperClientNetwork.getHandshake();
+        if (handshake == null) {
+            if (target instanceof EditorTarget.ItemSlotTarget) {
+                return "伺服器未安裝配套 Paper 外掛（或尚未完成頻道握手），僅可使用創造模式物品編輯。";
+            }
+            return "伺服器未安裝配套 Paper 外掛（或尚未完成頻道握手），無法編輯實體、方塊實體或玩家資料（僅可使用創造模式物品編輯）。";
         }
-        return "伺服器未安裝配套 Paper 外掛，無法編輯實體、方塊實體或玩家資料（僅可使用創造模式物品編輯）。";
+        if (handshake.protocolVersion() != AnbtProtocol.PROTOCOL_VERSION) {
+            return "伺服器 Paper 外掛協定版本不相容（伺服器：" + handshake.protocolVersion()
+                    + "，客戶端：" + AnbtProtocol.PROTOCOL_VERSION + "）。";
+        }
+        return "已連線至 Paper 外掛（v" + handshake.pluginVersion()
+                + "），但你沒有編輯此目標的權限（需 OP 或 anbteditor.use.*，取得權限後請重新連線）。";
     }
 }

@@ -13,6 +13,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.jetbrains.annotations.NotNull;
@@ -57,16 +58,22 @@ public final class AnbtEditorPlugin extends JavaPlugin implements PluginMessageL
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        int mask = NbtTargetHandler.computeCapabilityMask(player);
-        if (mask == 0) {
-            return;
-        }
-        // 延遲 10 ticks 確保客戶端已完成 Play 階段頻道註冊
+        // 延遲 20 ticks 補發一次 Handshake，確保權限系統載入完畢且客戶端已完成頻道註冊
         Bukkit.getScheduler().runTaskLater(this, () -> {
-            if (player.isOnline()) {
+            if (player.isOnline() && player.getListeningPluginChannels().contains(AnbtProtocol.CHANNEL_HANDSHAKE)) {
                 sendHandshake(player, NbtTargetHandler.computeCapabilityMask(player));
             }
-        }, 10L);
+        }, 20L);
+    }
+
+    @EventHandler
+    public void onPlayerRegisterChannel(PlayerRegisterChannelEvent event) {
+        if (!AnbtProtocol.CHANNEL_HANDSHAKE.equals(event.getChannel())) {
+            return;
+        }
+        Player player = event.getPlayer();
+        // 客戶端註冊 anbteditor:handshake 後立即發送，避免 Paper 因尚未註冊而靜默丟棄封包
+        sendHandshake(player, NbtTargetHandler.computeCapabilityMask(player));
     }
 
     @EventHandler
