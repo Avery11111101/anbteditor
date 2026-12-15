@@ -146,7 +146,7 @@ public final class ItemEditorGui {
                 List.of("&7目前附魔數量: &f" + hand.getEnchantments().size(), "", "&e▶ 點擊開啟附魔清單")
         ), e -> new EnchantmentPickerGui(this, chatInput, 0).open(player));
 
-        boolean glint = meta != null && Boolean.TRUE.equals(meta.getEnchantmentGlintOverride());
+        boolean glint = hasGlintOverride(meta);
         boolean hideEnchants = meta != null && meta.hasItemFlag(ItemFlag.HIDE_ENCHANTS);
         menu.setButton(24, GuiItems.button(
                 Material.NETHER_STAR,
@@ -164,7 +164,7 @@ public final class ItemEditorGui {
             ItemMeta m = target.getItemMeta();
             if (m != null) {
                 if (e.isLeftClick()) {
-                    m.setEnchantmentGlintOverride(Boolean.TRUE.equals(m.getEnchantmentGlintOverride()) ? null : Boolean.TRUE);
+                    m.setEnchantmentGlintOverride(hasGlintOverride(m) ? null : Boolean.TRUE);
                 } else if (e.isRightClick()) {
                     if (m.hasItemFlag(ItemFlag.HIDE_ENCHANTS)) {
                         m.removeItemFlags(ItemFlag.HIDE_ENCHANTS);
@@ -237,5 +237,9 @@ public final class ItemEditorGui {
                 e -> mainMenu.open(player));
 
         player.openInventory(menu.getInventory());
+    }
+
+    private static boolean hasGlintOverride(ItemMeta meta) {
+        return meta != null && meta.hasEnchantmentGlintOverride() && Boolean.TRUE.equals(meta.getEnchantmentGlintOverride());
     }
 }
