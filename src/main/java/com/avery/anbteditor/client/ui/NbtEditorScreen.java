@@ -46,7 +46,7 @@ public final class NbtEditorScreen extends Screen {
 
     private final EditorBackend backend;
     private final EditorSessionData session;
-    private final CompoundTag initialRootNbt;
+    private CompoundTag initialRootNbt;
     private final NbtTreeNode rootNode;
 
     private ItemStack workingStack;
@@ -251,6 +251,7 @@ public final class NbtEditorScreen extends Screen {
     }
 
     private void onTreeMutated() {
+        rootNode.rebuildChildren();
         if (treeWidget != null) {
             treeWidget.loadFromRoot(rootNode);
         }
@@ -505,9 +506,16 @@ public final class NbtEditorScreen extends Screen {
         future.whenComplete((outcome, err) -> Minecraft.getInstance().execute(() -> {
             if (err != null) {
                 setStatus("寫回錯誤: " + err.getMessage(), 0xFFFF5555);
+            } else if (outcome.success()) {
+                if (rootNode.tag() instanceof CompoundTag c) {
+                    this.initialRootNbt = c.copy();
+                }
+                if (this.minecraft != null && this.minecraft.player != null) {
+                    this.minecraft.player.sendOverlayMessage(Component.literal("§a[ANbtEditor] §f" + outcome.message()));
+                }
+                onClose();
             } else {
-                ApplyOutcome res = outcome;
-                setStatus(res.message(), res.success() ? 0xFF55FF55 : 0xFFFF5555);
+                setStatus(outcome.message(), 0xFFFF5555);
             }
         }));
     }
