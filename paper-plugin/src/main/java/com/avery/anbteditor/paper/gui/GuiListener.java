@@ -1,17 +1,14 @@
 package com.avery.anbteditor.paper.gui;
 
-import io.papermc.paper.event.player.AsyncChatEvent;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 /**
- * 攔截編輯器選單點擊保護與聊天欄輸入回呼。
+ * 攔截編輯器選單點擊保護與玩家離線時清理聊天輸入狀態。
  */
 public final class GuiListener implements Listener {
 
@@ -37,17 +34,6 @@ public final class GuiListener implements Listener {
         if (event.getInventory().getHolder() instanceof EditorMenuHolder) {
             event.setCancelled(true);
         }
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onAsyncChat(AsyncChatEvent event) {
-        Player player = event.getPlayer();
-        if (!chatInput.hasPending(player.getUniqueId())) {
-            return;
-        }
-        event.setCancelled(true);
-        String plain = PlainTextComponentSerializer.plainText().serialize(event.message());
-        chatInput.handleChat(player, plain);
     }
 
     @EventHandler
